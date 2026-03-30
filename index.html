@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OffShift — 2026 Schedule Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg:       #0A0F1F;
+    --card:     #161C33;
+    --card2:    #1C2340;
+    --border:   rgba(255,255,255,0.08);
+    --day:      #FFD56E;
+    --night:    #38B6FF;
+    --green:    #44FFC0;
+    --red:      #FF5C5C;
+    --white:    #FFFFFF;
+    --dim:      rgba(255,255,255,0.6);
+    --dimmer:   rgba(255,255,255,0.25);
+    --navy:     #0A0F1F;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo { font-size: 15px; font-weight: 700; color: var(--green); letter-spacing: 0.05em; }
+  .logo span { color: var(--dim); font-weight: 400; margin-left: 8px; font-size: 13px; letter-spacing: 0; }
+
+  /* ── Layout ── */
+  .app { display: grid; grid-template-columns: 320px 1fr; min-height: calc(100vh - 61px); }
+
+  /* ── Sidebar ── */
+  aside {
+    background: var(--card);
+    border-right: 1px solid var(--border);
+    padding: 28px 24px;
+    display: flex; flex-direction: column; gap: 28px;
+  }
+  .field-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+    color: var(--dimmer); text-transform: uppercase; margin-bottom: 10px;
+  }
+  .pattern-grid { display: flex; flex-direction: column; gap: 8px; }
+  .pattern-btn {
+    background: var(--card2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px;
+    cursor: pointer; text-align: left; transition: border-color 0.15s;
+    color: var(--white);
+  }
+  .pattern-btn:hover { border-color: var(--dimmer); }
+  .pattern-btn.active { border-color: var(--green); background: rgba(68,255,192,0.07); }
+  .pattern-btn .pname { font-size: 13px; font-weight: 600; }
+  .pattern-btn .pdesc { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  /* Custom pattern builder */
+  .custom-builder { display: none; flex-direction: column; gap: 10px; }
+  .custom-builder.show { display: flex; }
+  .cycle-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .day-pill {
+    width: 36px; height: 36px; border-radius: 8px;
+    border: 1.5px solid var(--border); background: var(--card2);
+    cursor: pointer; font-size: 11px; font-weight: 700;
+    color: var(--dimmer); display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s; user-select: none;
+  }
+  .day-pill.D { background: rgba(255,213,110,0.2); border-color: var(--day);   color: var(--day); }
+  .day-pill.N { background: rgba(56,182,255,0.2);  border-color: var(--night); color: var(--night); }
+  .day-pill.O { background: rgba(68,255,192,0.2);  border-color: var(--green); color: var(--green); }
+  .day-pill.E { background: rgba(255,92,92,0.2);   border-color: var(--red);   color: var(--red); }
+  .shift-picker { display: flex; gap: 6px; }
+  .sp-btn {
+    flex: 1; padding: 7px 4px; border-radius: 7px; font-size: 11px; font-weight: 700;
+    border: 1.5px solid transparent; cursor: pointer; background: var(--card2);
+    transition: all 0.12s;
+  }
+  .sp-btn.D { color: var(--day);   border-color: rgba(255,213,110,0.4); }
+  .sp-btn.N { color: var(--night); border-color: rgba(56,182,255,0.4); }
+  .sp-btn.O { color: var(--green); border-color: rgba(68,255,192,0.4); }
+  .sp-btn.E { color: var(--red);   border-color: rgba(255,92,92,0.4); }
+  .sp-btn.active.D { background: rgba(255,213,110,0.2); border-color: var(--day); }
+  .sp-btn.active.N { background: rgba(56,182,255,0.2);  border-color: var(--night); }
+  .sp-btn.active.O { background: rgba(68,255,192,0.2);  border-color: var(--green); }
+  .sp-btn.active.E { background: rgba(255,92,92,0.2);   border-color: var(--red); }
+  .cycle-actions { display: flex; gap: 8px; }
+  .small-btn {
+    flex: 1; padding: 7px; border-radius: 7px; font-size: 11px;
+    border: 1px solid var(--border); background: var(--card2);
+    color: var(--dim); cursor: pointer;
+  }
+  .small-btn:hover { border-color: var(--dimmer); color: var(--white); }
+
+  /* Anchor date */
+  .anchor-row { display: flex; flex-direction: column; gap: 10px; }
+  input[type="date"], select {
+    width: 100%; padding: 10px 12px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--card2);
+    color: var(--white); font-size: 13px; outline: none;
+    appearance: none; -webkit-appearance: none;
+  }
+  input[type="date"]:focus, select:focus { border-color: var(--green); }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1) opacity(0.4); }
+  select option { background: #1C2340; }
+
+  /* Action buttons */
+  .actions { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+  .btn-primary {
+    padding: 13px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    border: none; cursor: pointer; transition: opacity 0.15s;
+    background: var(--green); color: var(--navy);
+  }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-secondary {
+    padding: 13px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--border); cursor: pointer; transition: all 0.15s;
+    background: transparent; color: var(--dim);
+  }
+  .btn-secondary:hover { border-color: var(--dimmer); color: var(--white); }
+
+  /* ── Main preview ── */
+  main {
+    padding: 32px;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .preview-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 28px;
+  }
+  .preview-title { font-size: 20px; font-weight: 700; }
+  .preview-sub { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .months-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+  }
+
+  /* Month card */
+  .month-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .month-header {
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 6px;
+  }
+  .month-name { font-size: 14px; font-weight: 700; }
+  .month-year { font-size: 12px; color: var(--dim); }
+  .cal-grid { padding: 10px 12px 14px; }
+  .day-names {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    margin-bottom: 4px;
+  }
+  .dn { font-size: 9px; font-weight: 600; color: var(--dimmer); text-align: center; padding: 3px 0; }
+  .dn.we { color: rgba(255,92,92,0.6); }
+  .cal-cells { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .cal-cell {
+    aspect-ratio: 1; border-radius: 6px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 600;
+    position: relative;
+  }
+  .cal-cell.empty { background: rgba(255,255,255,0.02); }
+  .cal-cell.has-day { background: rgba(255,255,255,0.04); cursor: default; }
+  .cal-cell .dnum { font-size: 9px; color: var(--dimmer); line-height: 1; }
+  .cal-cell .badge {
+    width: 16px; height: 16px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 7px; font-weight: 800; margin-top: 1px;
+  }
+  .badge.D { background: rgba(255,213,110,0.25); color: var(--day); }
+  .badge.N { background: rgba(56,182,255,0.25);  color: var(--night); }
+  .badge.O { background: rgba(68,255,192,0.15);  color: var(--green); }
+  .badge.E { background: rgba(255,92,92,0.25);   color: var(--red); }
+
+  /* Month stats */
+  .month-stats {
+    padding: 8px 12px 12px;
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+  .stat-pill {
+    font-size: 10px; padding: 3px 8px; border-radius: 20px; font-weight: 600;
+  }
+  .stat-pill.D { background: rgba(255,213,110,0.15); color: var(--day); }
+  .stat-pill.N { background: rgba(56,182,255,0.15);  color: var(--night); }
+  .stat-pill.O { background: rgba(68,255,192,0.1);   color: var(--green); }
+  .stat-pill.E { background: rgba(255,92,92,0.15);   color: var(--red); }
+
+  /* Empty state */
+  .empty-state {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 400px; gap: 12px;
+    color: var(--dimmer); text-align: center;
+  }
+  .empty-state .big { font-size: 40px; }
+  .empty-state p { font-size: 14px; line-height: 1.6; max-width: 280px; }
+
+  /* Legend */
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ── Print styles ── */
+  @media print {
+    body { background: #fff; color: #0A0F1F; }
+    header, aside, .actions, .preview-header, .legend { display: none !important; }
+    .app { display: block; }
+    main { padding: 0; }
+    .months-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .month-card { background: #fff; border: 1px solid #dde; break-inside: avoid; }
+    .month-header { border-bottom: 1px solid #dde; }
+    .month-name { color: #0A0F1F; }
+    .month-year { color: #666; }
+    .dn { color: #999; }
+    .dn.we { color: #c44; }
+    .cal-cell.has-day { background: #f8f9ff; }
+    .cal-cell .dnum { color: #666; }
+    .badge.D { background: #FFF3CC; color: #996600; }
+    .badge.N { background: #CCE8FF; color: #0066CC; }
+    .badge.O { background: #CCFFF0; color: #006644; }
+    .badge.E { background: #FFCCCC; color: #CC2200; }
+    .stat-pill.D { background: #FFF3CC; color: #996600; }
+    .stat-pill.N { background: #CCE8FF; color: #0066CC; }
+    .stat-pill.O { background: #CCFFF0; color: #006644; }
+    .stat-pill.E { background: #FFCCCC; color: #CC2200; }
+    .month-stats { border-top: 1px solid #eee; }
+  }
+
+  @media (max-width: 700px) {
+    .app { grid-template-columns: 1fr; }
+    aside { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">OFFSHIFT <span>Schedule Generator · 2026</span></div>
+  <div style="font-size:12px;color:var(--dimmer)">offshift.app</div>
+</header>
+
+<div class="app">
+  <!-- ── Sidebar ── -->
+  <aside>
+    <div>
+      <div class="field-label">Shift Pattern</div>
+      <div class="pattern-grid">
+        <button class="pattern-btn" data-pattern="continental" onclick="selectPattern(this)">
+          <div class="pname">Continental</div>
+          <div class="pdesc">2 Days · 2 Nights · 4 Off</div>
+        </button>
+        <button class="pattern-btn" data-pattern="4on4off" onclick="selectPattern(this)">
+          <div class="pname">4-On 4-Off</div>
+          <div class="pdesc">4 Days On · 4 Days Off</div>
+        </button>
+        <button class="pattern-btn" data-pattern="panama" onclick="selectPattern(this)">
+          <div class="pname">Panama</div>
+          <div class="pdesc">2-2-3 · 2-2-3 Rotating</div>
+        </button>
+        <button class="pattern-btn" data-pattern="custom" onclick="selectPattern(this)">
+          <div class="pname">Custom Pattern</div>
+          <div class="pdesc">Build your own cycle</div>
+        </button>
+      </div>
+
+      <!-- Custom builder -->
+      <div class="custom-builder" id="customBuilder">
+        <div style="margin-top:14px">
+          <div class="field-label">Active shift to place</div>
+          <div class="shift-picker" id="shiftPicker">
+            <button class="sp-btn D active" onclick="selectShift('D',this)">D</button>
+            <button class="sp-btn N" onclick="selectShift('N',this)">N</button>
+            <button class="sp-btn O" onclick="selectShift('O',this)">O</button>
+            <button class="sp-btn E" onclick="selectShift('E',this)">E</button>
+          </div>
+        </div>
+        <div>
+          <div class="field-label">Cycle days <span id="cycleCount" style="color:var(--green)">(0 days)</span></div>
+          <div class="cycle-row" id="cycleRow"></div>
+          <div class="cycle-actions" style="margin-top:8px">
+            <button class="small-btn" onclick="addCycleDay()">+ Add day</button>
+            <button class="small-btn" onclick="removeCycleDay()">− Remove</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="anchor-row">
+      <div class="field-label">A date I know my shift</div>
+      <input type="date" id="anchorDate" value="2026-01-01">
+      <div class="field-label" style="margin-top:4px">My shift on that date</div>
+      <select id="anchorShift">
+        <option value="D">Day (D)</option>
+        <option value="N">Night (N)</option>
+        <option value="O">Off (O)</option>
+        <option value="E">Evening (E)</option>
+      </select>
+    </div>
+
+    <div class="actions">
+      <button class="btn-primary" onclick="generateSchedule()">Generate My Schedule</button>
+      <button class="btn-secondary" onclick="window.print()">Print Schedule</button>
+      <button class="btn-secondary" onclick="openEmailGate()">Download PDF</button>
+    </div>
+  </aside>
+
+
+  <!-- ── Email gate modal ── -->
+  <div id="modalOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:100;align-items:center;justify-content:center;">
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px;width:360px;max-width:90vw;position:relative;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;color:var(--green);margin-bottom:8px;">OFFSHIFT</div>
+      <div style="font-size:18px;font-weight:700;margin-bottom:6px;">Get your free schedule</div>
+      <div style="font-size:13px;color:var(--dim);margin-bottom:24px;line-height:1.6;">Enter your email and we'll send updates about your schedule and new OffShift features.</div>
+      <input type="email" id="gateEmail" placeholder="your@email.com" style="width:100%;margin-bottom:12px;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--card2);color:var(--white);font-size:13px;outline:none;">
+      <div id="gateError" style="font-size:12px;color:var(--red);margin-bottom:10px;display:none;"></div>
+      <button class="btn-primary" id="gateBtn" onclick="submitEmailGate()" style="width:100%;margin-bottom:12px;">Download My Schedule</button>
+      <div style="font-size:11px;color:var(--dimmer);text-align:center;line-height:1.7;">No spam. Unsubscribe anytime.</div>
+      <button onclick="closeEmailGate()" style="position:absolute;top:14px;right:16px;background:none;border:none;color:var(--dimmer);cursor:pointer;font-size:20px;line-height:1;">&#x2715;</button>
+    </div>
+  </div>
+
+  <!-- ── Main ── -->
+  <main id="main">
+    <div class="empty-state" id="emptyState">
+      <div class="big">📅</div>
+      <p>Pick your shift pattern, enter a date you know, and hit <strong>Generate</strong>.</p>
+    </div>
+    <div id="preview" style="display:none">
+      <div class="preview-header">
+        <div>
+          <div class="preview-title" id="previewTitle">2026 Shift Schedule</div>
+          <div class="preview-sub" id="previewSub"></div>
+        </div>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--day)"></div>Day</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--night)"></div>Night</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Off</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Evening</div>
+      </div>
+      <div class="months-grid" id="monthsGrid"></div>
+
+      <!-- OffShift app banner -->
+      <div style="margin-top:32px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;color:var(--green);margin-bottom:4px;">OFFSHIFT APP</div>
+          <div style="font-size:15px;font-weight:700;margin-bottom:4px;">Track shifts on your iPhone</div>
+          <div style="font-size:13px;color:var(--dim);line-height:1.5;">Sleep tracking, fatigue scores, Live Activities &amp; more — built for shift workers.</div>
+        </div>
+        <a href="https://apps.apple.com/ca/app/offshift-shift-work-sleep/id6756209316" target="_blank" style="background:var(--white);color:var(--navy);font-size:13px;font-weight:700;padding:10px 20px;border-radius:10px;text-decoration:none;white-space:nowrap;flex-shrink:0;">Download on App Store</a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DAYS   = ["MON","TUE","WED","THU","FRI","SAT","SUN"];
+
+let selectedPattern = null;
+let customCycle = [];
+let activeShift = 'D';
+
+// ── Pattern selection ──────────────────────────────────────────────────────────
+function selectPattern(btn) {
+  document.querySelectorAll('.pattern-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedPattern = btn.dataset.pattern;
+  document.getElementById('customBuilder').classList.toggle('show', selectedPattern === 'custom');
+}
+
+// ── Custom cycle builder ───────────────────────────────────────────────────────
+function selectShift(code, btn) {
+  activeShift = code;
+  document.querySelectorAll('.sp-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function addCycleDay() {
+  customCycle.push(activeShift);
+  renderCycle();
+}
+
+function removeCycleDay() {
+  customCycle.pop();
+  renderCycle();
+}
+
+function renderCycle() {
+  const row = document.getElementById('cycleRow');
+  document.getElementById('cycleCount').textContent = `(${customCycle.length} days)`;
+  row.innerHTML = customCycle.map((c, i) => `
+    <div class="day-pill ${c}" onclick="toggleCycleDay(${i})" title="Click to change">${c}</div>
+  `).join('');
+}
+
+function toggleCycleDay(i) {
+  const order = ['D','N','O','E'];
+  const idx = order.indexOf(customCycle[i]);
+  customCycle[i] = order[(idx + 1) % order.length];
+  renderCycle();
+}
+
+// ── Pattern functions ──────────────────────────────────────────────────────────
+const PATTERNS = {
+  continental: ['D','D','N','N','O','O','O','O'],
+  '4on4off':   ['D','D','D','D','O','O','O','O'],
+  panama:      ['D','D','O','O','D','D','D','O','O','D','D','O','O','O','N','N','O','O','N','N','N','O','O','N','N','O','O','O'],
+};
+
+function getShiftForDate(dateStr, anchorDateStr, anchorShift) {
+  const cycle = selectedPattern === 'custom' ? customCycle : PATTERNS[selectedPattern];
+  if (!cycle || cycle.length === 0) return '';
+
+  const d1 = new Date(anchorDateStr);
+  const d2 = new Date(dateStr);
+  const diffDays = Math.round((d2 - d1) / 86400000);
+
+  const anchorIdx = cycle.indexOf(anchorShift);
+  if (anchorIdx === -1) return '';
+
+  let pos = ((anchorIdx + diffDays) % cycle.length + cycle.length) % cycle.length;
+  return cycle[pos];
+}
+
+// ── Generate ───────────────────────────────────────────────────────────────────
+function generateSchedule() {
+  if (!selectedPattern) { alert('Please select a shift pattern first.'); return; }
+  if (selectedPattern === 'custom' && customCycle.length < 2) {
+    alert('Please build a cycle with at least 2 days.'); return;
+  }
+
+  const anchorDate  = document.getElementById('anchorDate').value;
+  const anchorShift = document.getElementById('anchorShift').value;
+
+  if (!anchorDate) { alert('Please enter a date you know.'); return; }
+
+  const patternNames = { continental: 'Continental (2D 2N 4Off)', '4on4off': '4-On 4-Off', panama: 'Panama (2-2-3)', custom: 'Custom Pattern' };
+  document.getElementById('previewTitle').textContent = `2026 Shift Schedule`;
+  document.getElementById('previewSub').textContent =
+    `${patternNames[selectedPattern]}  ·  Anchored to ${formatDate(anchorDate)} = ${anchorShift}`;
+
+  const grid = document.getElementById('monthsGrid');
+  grid.innerHTML = '';
+
+  for (let m = 0; m < 12; m++) {
+    grid.appendChild(buildMonthCard(m, anchorDate, anchorShift));
+  }
+
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('preview').style.display = 'block';
+}
+
+function buildMonthCard(monthIdx, anchorDate, anchorShift) {
+  const year = 2026;
+  const firstDay = new Date(year, monthIdx, 1);
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const startCol = (firstDay.getDay() + 6) % 7; // Mon = 0
+
+  const counts = { D:0, N:0, O:0, E:0 };
+  const cells = [];
+
+  // Empty cells before month start
+  for (let i = 0; i < startCol; i++) cells.push({ empty: true });
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${year}-${String(monthIdx+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const shift = getShiftForDate(dateStr, anchorDate, anchorShift);
+    if (shift) counts[shift]++;
+    cells.push({ d, shift, dateStr });
+  }
+
+  const card = document.createElement('div');
+  card.className = 'month-card';
+
+  // Header
+  card.innerHTML = `
+    <div class="month-header">
+      <span class="month-name">${MONTHS[monthIdx]}</span>
+      <span class="month-year">2026</span>
+    </div>
+    <div class="cal-grid">
+      <div class="day-names">${DAYS.map((d,i)=>`<div class="dn${i>=5?' we':''}">${d}</div>`).join('')}</div>
+      <div class="cal-cells">
+        ${cells.map(c => c.empty
+          ? `<div class="cal-cell empty"></div>`
+          : `<div class="cal-cell has-day">
+               <div class="dnum">${c.d}</div>
+               ${c.shift ? `<div class="badge ${c.shift}">${c.shift}</div>` : ''}
+             </div>`
+        ).join('')}
+      </div>
+    </div>
+    <div class="month-stats">
+      ${['D','N','O','E'].filter(k => counts[k] > 0)
+        .map(k => `<span class="stat-pill ${k}">${k} × ${counts[k]}</span>`).join('')}
+    </div>
+  `;
+
+  return card;
+}
+
+// ── PDF download ───────────────────────────────────────────────────────────────
+function downloadPDF() {
+  const preview = document.getElementById('preview');
+  if (preview.style.display === 'none') {
+    alert('Generate your schedule first, then download.');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const W = 297, H = 210;
+
+  const BG    = '#0A0F1F', CARD  = '#161C33', CARD2 = '#1C2340';
+  const DAY   = '#FFD56E', NIGHT = '#38B6FF', GRN  = '#44FFC0', RED = '#FF5C5C';
+  const WHITE = '#FFFFFF', DIM   = '#FFFFFF99';
+
+  const anchorDate  = document.getElementById('anchorDate').value;
+  const anchorShift = document.getElementById('anchorShift').value;
+  const patternNames = { continental:'Continental (2D 2N 4Off)', '4on4off':'4-On 4-Off', panama:'Panama (2-2-3)', custom:'Custom' };
+
+  // ── Cover ──
+  doc.setFillColor(BG); doc.rect(0,0,W,H,'F');
+  doc.setFillColor(CARD); doc.roundedRect(W/2-80, H/2-50, 160, 100, 4, 4, 'F');
+  doc.setTextColor(GRN); doc.setFontSize(10); doc.setFont(undefined,'bold');
+  doc.text('OFFSHIFT', W/2, H/2-32, {align:'center'});
+  doc.setTextColor(WHITE); doc.setFontSize(22);
+  doc.text('2026 Shift Schedule', W/2, H/2-12, {align:'center'});
+  doc.setTextColor(DAY); doc.setFontSize(11); doc.setFont(undefined,'normal');
+  doc.text(patternNames[selectedPattern], W/2, H/2+4, {align:'center'});
+  doc.setTextColor(DIM); doc.setFontSize(9);
+  doc.text(`Anchored: ${formatDate(anchorDate)} = ${anchorShift}`, W/2, H/2+18, {align:'center'});
+  doc.setTextColor('#FFFFFF40'); doc.setFontSize(8);
+  doc.text('offshift.app · For personal use only', W/2, H-10, {align:'center'});
+
+  // ── 12 months, 4 per page (3 pages) ──
+  const monthsPerPage = 4;
+  const cols = 2, rows = 2;
+  const mW = (W - 20) / cols, mH = (H - 20) / rows;
+
+  for (let m = 0; m < 12; m++) {
+    if (m % monthsPerPage === 0) {
+      doc.addPage();
+      doc.setFillColor(BG); doc.rect(0,0,W,H,'F');
+    }
+
+    const slot  = m % monthsPerPage;
+    const col   = slot % cols;
+    const row   = Math.floor(slot / cols);
+    const ox    = 6 + col * mW;
+    const oy    = 6 + row * mH;
+
+    const year = 2026;
+    const daysInMonth = new Date(year, m+1, 0).getDate();
+    const firstDay = new Date(year, m, 1);
+    const startCol = (firstDay.getDay() + 6) % 7;
+
+    // Month card bg
+    doc.setFillColor(CARD); doc.roundedRect(ox, oy, mW-4, mH-4, 3, 3, 'F');
+
+    // Month name
+    doc.setTextColor(WHITE); doc.setFontSize(9); doc.setFont(undefined,'bold');
+    doc.text(MONTHS[m], ox+6, oy+8);
+    doc.setTextColor(DAY); doc.setFontSize(7); doc.setFont(undefined,'normal');
+    doc.text('2026', ox+6, oy+14);
+
+    // Day headers
+    const cellW = (mW-14) / 7;
+    const cellH = (mH-32) / 7;
+    const gridTop = oy + 20;
+    const dayNames = ['M','T','W','T','F','S','S'];
+    for (let i=0; i<7; i++) {
+      doc.setTextColor(i>=5 ? RED : '#FFFFFF60');
+      doc.setFontSize(6); doc.setFont(undefined,'bold');
+      doc.text(dayNames[i], ox+7+i*cellW+cellW/2, gridTop+4, {align:'center'});
+    }
+
+    // Cells
+    const counts = {D:0,N:0,O:0,E:0};
+    for (let d=1; d<=daysInMonth; d++) {
+      const dateStr = `${year}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const shift   = getShiftForDate(dateStr, anchorDate, anchorShift);
+      const cellIdx = d - 1 + startCol;
+      const cx      = ox + 7 + (cellIdx % 7) * cellW;
+      const cy      = gridTop + 7 + Math.floor(cellIdx / 7) * cellH;
+
+      // Cell background with subtle shift color tint
+      const shiftColors = {D:DAY, N:NIGHT, O:GRN, E:RED};
+      if (shift) {
+        counts[shift]++;
+        doc.setFillColor(CARD2);
+        doc.roundedRect(cx, cy, cellW-1, cellH-1, 1, 1, 'F');
+        // Left edge accent bar in shift color
+        doc.setFillColor(shiftColors[shift]);
+        doc.rect(cx, cy, 2, cellH-1, 'F');
+      } else {
+        doc.setFillColor(CARD2);
+        doc.roundedRect(cx, cy, cellW-1, cellH-1, 1, 1, 'F');
+      }
+
+      // Day number top-left
+      doc.setTextColor(WHITE); doc.setFontSize(6); doc.setFont(undefined,'bold');
+      doc.text(String(d), cx+4, cy+5);
+
+      // Shift code bottom-right in shift color
+      if (shift) {
+        doc.setTextColor(shiftColors[shift]);
+        doc.setFontSize(5); doc.setFont(undefined,'bold');
+        doc.text(shift, cx+cellW-4, cy+cellH-2, {align:'right'});
+      }
+    }
+
+    // Stats row
+    const statsY = oy + mH - 8;
+    let sx = ox+6;
+    const sc = {D:DAY,N:NIGHT,O:GRN,E:RED};
+    for (const k of ['D','N','O','E']) {
+      if (counts[k]>0) {
+        doc.setTextColor(sc[k]); doc.setFontSize(6); doc.setFont(undefined,'bold');
+        doc.text(`${k}×${counts[k]}`, sx, statsY);
+        sx += doc.getTextWidth(`${k}×${counts[k]}`) + 6;
+      }
+    }
+  }
+
+  doc.setTextColor('#FFFFFF30'); doc.setFontSize(7);
+  doc.text('offshift.app · For personal use only', W/2, H-4, {align:'center'});
+  doc.save('OffShift_2026_Schedule.pdf');
+}
+
+
+// ── MailerLite config ──────────────────────────────────────────────────────────
+const ML_API_KEY  = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiI0IiwianRpIjoiODhmNWNlYzRjYTc3MWMwMjQ5NTMwNGY1OWNkMjA5OGJlZDIxOTdkZmEzNjE1ZWIwN2JlY2E5ZjBhNGNlM2NjMzdmYTBkMTU5YTM1NDVkOGMiLCJpYXQiOjE3NzQ4NjQ3MTEuOTg4MzgxLCJuYmYiOjE3NzQ4NjQ3MTEuOTg4Mzg0LCJleHAiOjQ5MzA1MzgzMTEuOTY5NTQ1LCJzdWIiOiIyMjUxOTU0Iiwic2NvcGVzIjpbXX0.Goy4B09kLI1N5XxGv-zd6zuKj0CaT143d8Kz4lFC5rQoH3eXmS4MRytg6SEdOhmMYo_CzuuQwsH_FguycsL0HTbUanzPkq6PHbXxgJyCjYBIYGnlymvPjWUmLPQ9dFymg06ftacDW_nNtY1x1U0c-XsXsNy4f1acgxRSpU0ysX3blKrdq3FrqZZAsx6H3XlNJ1il2RBCYYGVOTBLWONXst0tw5NckWkSetjgu7gVUG_jJLEKc4GKgi8978MA2X-SQb_A-oshYvE2tKAeaS3CRvO061j2OM9GUkBtJGqCJ9J242km9UYFYC6pX6_YxsTEjSIbEP9LarO_CplmXA_gDmPgGOvj47j-g5Hd-0LUHAKQJkVgFYTFmwXv3n5nDX9DTh0MHiKq2iPqzgg_3aJQqBMXQbWcGA7LrvvYHT1bPEYiVyCpfjYF_pwgM02NVb0dfz1RsnpavC2geHSdPpNe5hZ6aSEFAixQI17UcDfPcU0CpXK_nK3IXLvfYwiKVhGuQmP_nz2K9Jz-9HhjYuE-Nynk7Kh5o02cKFaqGqC2VJVOQLvV_60v_FArBp7uartkckZBvqCF8sCJb_o8yXmgn3gAN06LpaQ_MoKdZdGn3rI054472sxSPYSZyLMyP2OmfEw_H1eWmmCWcs-A2MFJaRYwXe3Hg1_IseLKZKl4o2A';
+const ML_GROUP_ID = '183358797093275564';
+
+function openEmailGate() {
+  const preview = document.getElementById('preview');
+  if (preview.style.display === 'none') {
+    alert('Generate your schedule first, then download.');
+    return;
+  }
+  const overlay = document.getElementById('modalOverlay');
+  overlay.style.display = 'flex';
+  document.getElementById('gateEmail').focus();
+}
+
+function closeEmailGate() {
+  document.getElementById('modalOverlay').style.display = 'none';
+  document.getElementById('gateError').style.display = 'none';
+  document.getElementById('gateEmail').value = '';
+  document.getElementById('gateBtn').textContent = 'Download My Schedule';
+  document.getElementById('gateBtn').disabled = false;
+}
+
+async function submitEmailGate() {
+  const email = document.getElementById('gateEmail').value.trim();
+  const errEl = document.getElementById('gateError');
+  const btn   = document.getElementById('gateBtn');
+
+  if (!email || !email.includes('@')) {
+    errEl.textContent = 'Please enter a valid email address.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.style.display = 'none';
+  btn.textContent = 'Saving...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('https://connect.mailerlite.com/api/subscribers', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${ML_API_KEY}`,
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        email,
+        groups: [ML_GROUP_ID],
+        fields: { source: 'schedule_generator' }
+      })
+    });
+
+    if (res.ok || res.status === 422) {
+      closeEmailGate();
+      downloadPDF();
+    } else {
+      throw new Error('API error ' + res.status);
+    }
+  } catch (err) {
+    // If API fails for any reason, still let them download
+    console.warn('MailerLite error:', err);
+    closeEmailGate();
+    downloadPDF();
+  }
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────────
+function formatDate(str) {
+  if (!str) return '';
+  const [y,m,d] = str.split('-');
+  return `${MONTHS[parseInt(m)-1]} ${parseInt(d)}, ${y}`;
+}
+</script>
+</body>
+</html>
